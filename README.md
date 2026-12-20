@@ -1,39 +1,76 @@
-# Team Titans · Plantilla de eSports 2.0
+# Team Titans · Plantilla de eSports 2.0 (con navegación)
 
-Aplicación Android para gestionar la plantilla de un equipo de eSports. Permite **añadir**, **editar** y **eliminar** jugadores, y la lista se actualiza sola en pantalla.
+Aplicación Android para gestionar la plantilla de un equipo de eSports, ahora con **dos pantallas**: la **plantilla** y el **alta de jugador**. Permite **añadir**, **editar** y **eliminar** jugadores, y la lista se actualiza sola en pantalla.
 
 **Módulo:** Programación Multimedia y Dispositivos Móviles (2.º DAM)
-**Tecnologías:** Kotlin · Jetpack Compose · Material 3 · Android Studio
+**Tecnologías:** Kotlin · Jetpack Compose · Material 3 · **Navigation 3** (`NavDisplay`) · **ViewModel** · Android Studio
 
 ---
 
 ## Qué hace la app
 
-- Muestra la plantilla inicial de **5 jugadores**, cada uno con foto, nickname, nombre, rol, edad y nivel.
-- **Añadir:** un formulario con nombre, apodo, rol, edad y nivel. Comprueba los datos y, si falta algo, muestra un mensaje de error en amarillo. Los jugadores nuevos llevan una silueta como foto.
-- **Editar:** el botón *Editar* carga los datos del jugador en el formulario. Se pueden **guardar** los cambios (se conserva su id y su foto) o **cancelar**.
-- **Eliminar:** el botón *Eliminar* abre un diálogo de confirmación antes de borrar.
-- Los campos del formulario no se borran al **girar el móvil** (`rememberSaveable`).
+### Pantalla 1 · Plantilla del equipo
+- Nombre del equipo y **número de integrantes** (se actualiza después de cada cambio).
+- Una `LazyColumn` con una **tarjeta por jugador**: foto, nickname, nombre, rol, edad y nivel.
+- Si la plantilla está **vacía**, un mensaje invita a crear el primer jugador.
+- Botón **Añadir jugador**, que abre el formulario.
+- En cada tarjeta, **Editar** y **Eliminar** (con diálogo de confirmación).
+
+### Pantalla 2 · Alta de jugador
+- El formulario se abre con los **campos vacíos**.
+- Si falta un dato obligatorio o es incorrecto, un mensaje en amarillo dice **qué campo** hay que corregir y el formulario **sigue abierto**.
+- **Guardar:** si los datos son válidos, añade el jugador **una sola vez** y vuelve al listado actualizado.
+- **Cancelar** o **Atrás:** descarta lo escrito y vuelve a la plantilla sin cambiarla.
+- **Editar** usa esta misma pantalla, pero con los datos del jugador ya puestos, el título «EDITAR JUGADOR» y el botón «Guardar cambios».
 
 ---
 
-## La receta: cómo está montada la pantalla
+## Cómo está montada
 
-Siempre en este orden:
+| Archivo | Qué hace |
+|---|---|
+| `Jugador.kt` | La `data class Jugador`: el molde con los datos de un jugador. |
+| `EquipoViewModel.kt` | Guarda la **lista** (`mutableStateListOf`) y tiene `agregar()`, `editar()` y `eliminar()`. |
+| `MainActivity.kt` | La **única Activity**. Define los destinos (`Plantilla`, `Alta`, `Editar(id)`), la **pila** (`rememberNavBackStack`) y el `NavDisplay`. |
+| `PantallaPlantilla.kt` | Pantalla 1 y la `TarjetaJugador`. |
+| `PantallaAlta.kt` | Pantalla 2: el formulario con sus validaciones (sirve para alta y para editar). |
 
-1. **La clase** (`data class Jugador`), arriba del todo, fuera de todo. Es el molde: dice qué datos tiene un jugador.
-2. **La lista** de jugadores, dentro de `PantallaPlantilla`:
-   ```kotlin
-   val jugadores = remember { mutableStateListOf(Jugador(...), Jugador(...)) }
-   ```
-3. **Las variables del formulario y del estado:**
-   - Campos de texto → `rememberSaveable { mutableStateOf("") }`
-   - `error`, `siguienteId`, `jugadorAEliminar`, `idEnEdicion` → `remember { ... }`
-4. **La `LazyColumn`:**
-   - `item { }` → el formulario, los botones y el mensaje de error (una sola vez).
-   - `items(jugadores, key = { it.id }) { jugador -> }` → una tarjeta por jugador.
-5. **El `AlertDialog`**, fuera de la `LazyColumn`, que solo se ve cuando `jugadorAEliminar` no es `null`.
-6. **La tarjeta** en su propia función: `TarjetaJugador(jugador, onEditar, onEliminar)`.
+### La navegación es una pila
+```kotlin
+val backStack = rememberNavBackStack(Plantilla)   // empieza solo con la plantilla
+backStack.add(Alta)                               // ir al formulario
+backStack.removeLastOrNull()                      // volver (Guardar, Cancelar o Atrás)
+```
+`NavDisplay` enseña siempre la pantalla que está **arriba** de la pila. Al volver, el destino de alta se **quita** de la pila; por eso el listado nunca se duplica.
+
+### Un único ViewModel para las dos pantallas
+```kotlin
+val equipo: EquipoViewModel = viewModel()
+```
+Las pantallas **no guardan la lista**: la reciben como parámetro y avisan con **lambdas** (`onAgregar`, `onEditar`, `onEliminar`, `onGuardar`, `onCancelar`). Quien cambia la lista es el ViewModel.
+
+**¿Por qué un ViewModel?** Al girar el móvil, Android vuelve a crear la Activity y todo lo que estaba en `remember` se pierde. El ViewModel **sobrevive al giro**, así que los jugadores se conservan.
+
+### Guardar una sola vez
+```kotlin
+if (backStack.lastOrNull() == Alta) {
+    equipo.agregar(...)
+    backStack.removeLastOrNull()
+}
+```
+Si se pulsa Guardar dos veces muy rápido, la segunda vez ya no estamos en Alta y no se añade otra vez.
+
+---
+
+## Pruebas hechas antes de entregar
+
+- ✅ Guardar dos jugadores: aparecen los dos y el contador sube en dos (de 5 a 7).
+- ✅ Alta incompleta: sale el mensaje del campo que falta y el formulario sigue abierto. Al corregirlo, se guarda.
+- ✅ Cancelar un alta, y repetir con Atrás: la lista conserva los mismos jugadores.
+- ✅ Girar el móvil en el listado: se conservan los jugadores. Eliminar uno: el contador baja.
+- ✅ Extra: editar un jugador y guardar los cambios.
+
+Probado en un móvil Samsung real.
 
 ---
 
@@ -55,15 +92,15 @@ Siempre en este orden:
 | Se conserva al redibujar la pantalla | ✅ | ✅ |
 | Se conserva al girar el móvil | ❌ | ✅ |
 
-La lista **no** puede ser `rememberSaveable`. Al cerrar la app, la lista vuelve a los 5 jugadores iniciales: para guardarla haría falta una base de datos.
+La lista **no** puede ser `rememberSaveable`: por eso ahora vive en el **ViewModel**, que sí sobrevive al giro. Al **cerrar** la app, la lista vuelve a los 5 jugadores iniciales: para guardarla haría falta una base de datos.
 
 ### Estado: la pantalla se redibuja sola
-No hace falta "volver" a ninguna pantalla. Se cambia una variable de estado y Compose redibuja:
-- `idEnEdicion = null` → modo **añadir**. Con un id → modo **editar** (el botón dice "Guardar cambios" y aparece "Cancelar").
+Se cambia una variable de estado y Compose redibuja:
 - `jugadorAEliminar = null` → no hay diálogo. Con un jugador → sale el diálogo.
+- Al añadir o quitar de la **lista observable** del ViewModel, el listado y el contador se actualizan solos.
 
 ### Funciones que avisan
-La tarjeta no puede borrar ni editar, porque la lista está fuera. Recibe **acciones** y solo avisa de que se ha pulsado:
+Ni la tarjeta ni las pantallas pueden cambiar la lista, porque está en el ViewModel. Reciben **acciones** (lambdas) y solo avisan de que se ha pulsado:
 ```kotlin
 fun TarjetaJugador(jugador: Jugador, onEditar: () -> Unit, onEliminar: () -> Unit)
 ```
@@ -77,7 +114,7 @@ Una acción siempre va entre llaves: `onEliminar = { jugadorAEliminar = jugador 
 
 ### Editar un jugador de la lista
 ```kotlin
-val indice = jugadores.indexOfFirst { it.id == idEnEdicion }   // posición del jugador
+val indice = jugadores.indexOfFirst { it.id == id }   // posición del jugador
 jugadores[indice] = jugadores[indice].copy(nombre = ..., nivel = ...)   // copia cambiando solo esos datos
 ```
 `copy` mantiene lo que no se le indica, así que el **id** y la **imagen** se conservan.
@@ -111,7 +148,8 @@ Cualquier otro: `Color(0xFF` + código hexadecimal + `)`, como en Figma.
 - Con el cursor justo después de una `{` o un `(`, Android Studio marca su pareja.
 - Escribir primero el esqueleto vacío (`Button() { }`, `if () { } else { }`) y rellenarlo después.
 - Una variable en **gris** significa que no se usa en ningún sitio.
-- Si el emulador se cuelga: *Device Manager → ⋮ → Cold Boot Now*.
+- Si el emulador se cuelga: *Device Manager → ⋮ → Cold Boot Now* (o probar directamente en el móvil por USB).
+- Los archivos **nuevos** no se suben solos a GitHub: en la ventana de Commit hay que marcarlos en *Unversioned Files*.
 - Si sale "Module not specified": *Edit Configurations → Module → …app*.
 
 ---
@@ -119,5 +157,7 @@ Cualquier otro: `Color(0xFF` + código hexadecimal + `)`, como en Figma.
 ## Cómo ejecutarla
 
 1. Clonar el repositorio y abrirlo con Android Studio.
-2. Esperar a que termine la sincronización de Gradle.
+2. Esperar a que termine la sincronización de Gradle (la primera vez descarga Navigation 3 y ViewModel; hace falta internet).
 3. Ejecutar con ▶ en un emulador o en un móvil.
+
+---
